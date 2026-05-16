@@ -1,0 +1,89 @@
+import pandas as pd
+import numpy as np
+import os
+import joblib
+from sklearn.model_selection import train_test_split
+from sklearn.linear_model import LinearRegression, LogisticRegression
+from sklearn.ensemble import RandomForestClassifier
+from sklearn.tree import DecisionTreeClassifier
+
+# Ensure models directory exists
+os.makedirs('../models', exist_ok=True)
+
+# Set random seed for reproducibility
+np.random.seed(42)
+n_samples = 1000
+
+print("Generating synthetic data...")
+# Features: Age, YearsAtCompany, MonthlyIncome, JobSatisfaction(1-5), PerformanceRating(1-5), ProjectsCompleted, HoursWorkedPerWeek
+data = {
+    'Age': np.random.randint(22, 60, n_samples),
+    'YearsAtCompany': np.random.randint(0, 20, n_samples),
+    'BaseSalary': np.random.randint(30000, 150000, n_samples),
+    'JobSatisfaction': np.random.randint(1, 6, n_samples),
+    'PerformanceRating': np.random.randint(1, 6, n_samples),
+    'ProjectsCompleted': np.random.randint(1, 50, n_samples),
+    'HoursWorkedPerWeek': np.random.randint(35, 60, n_samples)
+}
+
+df = pd.DataFrame(data)
+
+# Targets for each model
+
+# 1. Salary Prediction (Linear Regression)
+# Formula: BaseSalary + YearsAtCompany * 1000 + PerformanceRating * 2000 + noise
+df['TargetSalary'] = df['BaseSalary'] + df['YearsAtCompany'] * 1000 + df['PerformanceRating'] * 2000 + np.random.randint(-5000, 5000, n_samples)
+
+# 2. Attrition Prediction (Logistic Regression)
+# High chance if JobSatisfaction is low, HoursWorkedPerWeek is high, and Salary is low
+def calculate_attrition(row):
+    score = (5 - row['JobSatisfaction']) * 0.4 + (row['HoursWorkedPerWeek'] - 40) * 0.05 - (row['BaseSalary'] - 60000) * 0.00001
+    return 1 if score > np.random.uniform(1.0, 2.5) else 0
+
+df['Attrition'] = df.apply(calculate_attrition, axis=1)
+
+# 3. Promotion Prediction (Random Forest)
+# High chance if Performance is high, YearsAtCompany > 2, ProjectsCompleted is high
+def calculate_promotion(row):
+    if row['PerformanceRating'] >= 4 and row['YearsAtCompany'] >= 2 and row['ProjectsCompleted'] >= 10:
+        return 1 if np.random.random() > 0.2 else 0
+    return 1 if np.random.random() > 0.9 else 0
+
+df['Promotion'] = df.apply(calculate_promotion, axis=1)
+
+# 4. Intelligent Employee Category (Decision Tree)
+# Categories: 0: Underperformer, 1: Steady, 2: High Potential
+def calculate_category(row):
+    if row['PerformanceRating'] >= 4 and row['ProjectsCompleted'] >= 15:
+        return 2 # High Potential
+    elif row['PerformanceRating'] <= 2 or row['ProjectsCompleted'] <= 5:
+        return 0 # Underperformer
+    return 1 # Steady
+
+df['Category'] = df.apply(calculate_category, axis=1)
+
+# Prepare Features (X)
+X = df[['Age', 'YearsAtCompany', 'BaseSalary', 'JobSatisfaction', 'PerformanceRating', 'ProjectsCompleted', 'HoursWorkedPerWeek']]
+
+print("Training Salary Prediction Model (Linear Regression)...")
+model_salary = LinearRegression()
+model_salary.fit(X, df['TargetSalary'])
+joblib.dump(model_salary, '../models/salary_model.pkl')
+
+print("Training Attrition Prediction Model (Logistic Regression)...")
+model_attrition = LogisticRegression(max_iter=1000)
+model_attrition.fit(X, df['Attrition'])
+joblib.dump(model_attrition, '../models/attrition_model.pkl')
+
+print("Training Promotion Prediction Model (Random Forest)...")
+model_promotion = RandomForestClassifier(n_estimators=100, random_state=42)
+model_promotion.fit(X, df['Promotion'])
+joblib.dump(model_promotion, '../models/promotion_model.pkl')
+
+print("Training Intelligent Employee Categorization Model (Decision Tree)...")
+model_category = DecisionTreeClassifier(random_state=42)
+model_category.fit(X, df['Category'])
+joblib.dump(model_category, '../models/category_model.pkl')
+
+print("All models trained and saved to 'models/' directory successfully.")
+
